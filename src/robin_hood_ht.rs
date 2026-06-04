@@ -441,26 +441,37 @@ mod tests {
     }
 
     #[test]
-    fn test_full() {
+    fn test_absences() {
         let mut ht = make_ht::<8>();
 
         ht.insert_expect(0, 1);
         ht.insert_expect(1, 1);
         ht.insert_expect(2, 1);
+
+        assert!(matches!(ht.get(3), AccessRes::DoesntExist));    // Not present
+        assert!(matches!(ht.get(9), AccessRes::DoesntExist));    // Present - still return DoesntExist
+        assert!(matches!(ht.delete(3), AccessRes::DoesntExist)); // Not present
+        assert!(matches!(ht.delete(9), AccessRes::DoesntExist)); // Present - still return DoesntExist
+
         ht.insert_expect(3, 1);
         ht.insert_expect(4, 1);
         ht.insert_expect(5, 1);
         ht.insert_expect(6, 1);
         ht.insert_expect(7, 1);
 
-        assert_eq!(ht.insert(8, 1), InsertRes::Full);
+        assert!(matches!(ht.get(8), AccessRes::DoesntExist));    // Exhausted
+        assert!(matches!(ht.delete(8), AccessRes::DoesntExist)); // Exhausted
+    }
 
-        // [ 0, 1, 2, 3, 4, 5, 6, 7, 8 ]
+    #[test]
+    fn test_delete_early_termination() {
+        let mut ht = make_ht::<8>();
 
-        ht.delete_expect(2);
+        ht.insert_expect(0, 1);
+        ht.insert_expect(1, 1);
+        ht.insert_expect(2, 1);
 
-        // [ 0, 1, _, 3, 4, 5, 6, 7, 8 ]
-
-        // ht.insert(
+        assert!(matches!(ht.get(3), AccessRes::DoesntExist));
+        assert!(matches!(ht.delete(3), AccessRes::DoesntExist));
     }
 }
