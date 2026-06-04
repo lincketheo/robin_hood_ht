@@ -35,7 +35,8 @@ struct RHFrame<K: Key, V: Value>
 
 pub struct RobinHoodHt<K: Key, V: Value, const N: usize>
 {
-    entries: [RHFrame<K, V>; N]
+    entries: [RHFrame<K, V>; N],
+    len: usize
 }
 
 #[derive(Debug, PartialEq)]
@@ -62,7 +63,13 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
     *   initial bucket
     */
     pub fn insert(&mut self, key: K, value: V) -> InsertRes {
-        let mut dibn: K = K::default();
+        assert!(self.len <= N);
+
+        if self.len == N {
+            return InsertRes::Full
+        }
+
+        let mut dibn: K = K::from(0);
         let mut data = RHData { key, value };
 
         for _ in 0..N {
@@ -78,6 +85,7 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
                 self.entries[i.into()].data = data;
                 self.entries[i.into()].dib = dibn;
                 self.entries[i.into()].present = true;
+                self.len += 1;
                 return InsertRes::Success;
             }
 
@@ -127,11 +135,11 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
             dibn += K::from(1);
         }
 
-        InsertRes::Full
+        unreachable!();
     }
 
     pub fn get(&self, key: K) -> AccessRes<V> {
-        let mut dibn: K = K::default();
+        let mut dibn: K = K::from(0);
 
         for i in 0..N {
             let i: K = (key + K::from(i)) % K::from(N);
@@ -157,8 +165,12 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
     }
 
     pub fn delete(&mut self, key: K) -> AccessRes<V> {
-        let mut dibn: K = K::default();
-        let mut i: K = K::default();
+        if self.len == 0 {
+            return AccessRes::DoesntExist;
+        }
+
+        let mut dibn: K = K::from(0);
+        let mut i: K = K::from(0);
 
         while i < K::from(N) {
             let _i: K = (key + i) % K::from(N);
@@ -181,6 +193,8 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
                     if !self.entries[next.into()].present || self.entries[next.into()].dib == K::from(0)
                     {
                         self.entries[hole.into()].present = false;
+                        assert!(self.len > 0);
+                        self.len -= 1;
                         return AccessRes::Success(deleted_value);
                     }
 
@@ -235,6 +249,7 @@ mod tests {
                 data: RHData { key: 0, value: 0 },
                 present: false,
             }; N],
+            len: 0,
         }
     }
 
@@ -441,6 +456,33 @@ mod tests {
     }
 
     #[test]
+    fn test_full() {
+        let mut ht = make_ht::<8>();
+
+        ht.insert_expect(0, 1);
+        ht.insert_expect(1, 1);
+        ht.insert_expect(2, 1);
+        ht.insert_expect(3, 1);
+        ht.insert_expect(4, 1);
+        ht.insert_expect(5, 1);
+        ht.insert_expect(6, 1);
+        ht.insert_expect(7, 1);
+
+        assert_eq!(ht.insert(8, 1), InsertRes::Full);
+
+        // [ 0, 1, 2, 3, 4, 5, 6, 7, 8 ]
+
+        ht.delete_expect(0);
+        ht.delete_expect(1);
+        ht.delete_expect(2);
+        ht.delete_expect(3);
+        ht.delete_expect(4);
+        ht.delete_expect(5);
+        ht.delete_expect(6);
+        ht.delete_expect(7);
+    }
+
+    #[test]
     fn test_absences() {
         let mut ht = make_ht::<8>();
 
@@ -452,26 +494,20 @@ mod tests {
         assert!(matches!(ht.get(9), AccessRes::DoesntExist));    // Present - still return DoesntExist
         assert!(matches!(ht.delete(3), AccessRes::DoesntExist)); // Not present
         assert!(matches!(ht.delete(9), AccessRes::DoesntExist)); // Present - still return DoesntExist
-
-        ht.insert_expect(3, 1);
-        ht.insert_expect(4, 1);
-        ht.insert_expect(5, 1);
-        ht.insert_expect(6, 1);
-        ht.insert_expect(7, 1);
-
-        assert!(matches!(ht.get(8), AccessRes::DoesntExist));    // Exhausted
-        assert!(matches!(ht.delete(8), AccessRes::DoesntExist)); // Exhausted
     }
 
     #[test]
-    fn test_delete_early_termination() {
-        let mut ht = make_ht::<8>();
+    fn test_edge_cases() {
+        let mut ht = make_ht::<3>();
 
+        // Insert into the same spots - and fill it up
         ht.insert_expect(0, 1);
-        ht.insert_expect(1, 1);
-        ht.insert_expect(2, 1);
+        ht.insert_expect(3, 1);
+        ht.insert_expect(6, 1);
 
-        assert!(matches!(ht.get(3), AccessRes::DoesntExist));
-        assert!(matches!(ht.delete(3), AccessRes::DoesntExist));
+        assert!(matches!(ht.insert(9, 1), InsertRes::Full));
+
+        assert!(matches!(ht.get(12), AccessRes::DoesntExist));    // Full
+        assert!(matches!(ht.delete(12), AccessRes::DoesntExist)); // Full
     }
 }
