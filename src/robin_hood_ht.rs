@@ -1,4 +1,4 @@
-use std::ops::{Add, Sub, Rem, AddAssign, SubAssign, RemAssign};
+use std::ops::{Add, AddAssign, Rem, RemAssign, Sub, SubAssign};
 
 pub trait Key:
     Copy
@@ -12,61 +12,56 @@ pub trait Key:
     + From<usize>
     + Into<usize>
     + PartialOrd
-{}
+{
+}
 
-pub trait Value:
-    Copy
-{}
+pub trait Value: Copy {}
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-struct RHData<K: Key, V: Value>
-{
+struct RHData<K: Key, V: Value> {
     key: K,
-    value: V
+    value: V,
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-struct RHFrame<K: Key, V: Value>
-{
+struct RHFrame<K: Key, V: Value> {
     dib: K,
     data: RHData<K, V>,
-    present: bool
+    present: bool,
 }
 
-pub struct RobinHoodHt<K: Key, V: Value, const N: usize>
-{
+pub struct RobinHoodHt<K: Key, V: Value, const N: usize> {
     entries: [RHFrame<K, V>; N],
-    len: usize
+    len: usize,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum InsertRes {
     Success,
     Exists,
-    Full
+    Full,
 }
 
 #[derive(Debug)]
 pub enum AccessRes<V: Value> {
     Success(V),
-    DoesntExist
+    DoesntExist,
 }
 
-impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
-{
+impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
     /**
-    * Key = 1 
-    * Value = 2
-    *
-    * [ _, _, _, _, _, _, _, _, _, _, _ ]
-    *      ^
-    *   initial bucket
-    */
+     * Key = 1
+     * Value = 2
+     *
+     * [ _, _, _, _, _, _, _, _, _, _, _ ]
+     *      ^
+     *   initial bucket
+     */
     pub fn insert(&mut self, key: K, value: V) -> InsertRes {
         assert!(self.len <= N);
 
         if self.len == N {
-            return InsertRes::Full
+            return InsertRes::Full;
         }
 
         let mut dibn: K = K::from(0);
@@ -76,11 +71,11 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
             let i: K = (data.key + dibn) % K::from(N);
 
             /*
-            * [ _, _, _, _, _, _, _, _, _, _, _ ]
-            *      ^
-            *   initial bucket is not present - just insert it
-            * [ _, 1: 2, _, _, _, _, _, _, _, _, _ ]
-            */
+             * [ _, _, _, _, _, _, _, _, _, _, _ ]
+             *      ^
+             *   initial bucket is not present - just insert it
+             * [ _, 1: 2, _, _, _, _, _, _, _, _, _ ]
+             */
             if !self.entries[i.into()].present {
                 self.entries[i.into()].data = data;
                 self.entries[i.into()].dib = dibn;
@@ -90,32 +85,32 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
             }
 
             /*
-            * Example 1:
-            *
-            * [ x, 0: 3, _, _, _, _, _, _, _, _, _ ]
-            *      ^
-            *      1: 2
-            *   initial bucket has a 0 key (so it doesn't belong in index 1)
-            *   dib(0: 3, 1) == 1, therefore, 0 is further from it's initial bucket than 1 
-            *
-            *   dib(0: 3, 1) > dib(1: 2, 1) => 1 > 0
-            *
-            * Example 2:
-            *
-            * [ _, x, x, 2: 1, _, _, _, _, _, _, _ ]
-            *            ^
-            *            1: 2
-            *   initial bucket has a 2 key (so it doesn't belong in index 3)
-            *   dib(2: 1, 3) == 1,  
-            *
-            *   dib(2: 1, 3) < dib(1: 2, 3) => 1 < 2
-            *
-            *   So we swap and continue moving with 2: 1
-            *
-            * [ _, x, x, 1: 2, _, _, _, _, _, _, _ ]
-            *            ^
-            *            2: 1
-            */
+             * Example 1:
+             *
+             * [ x, 0: 3, _, _, _, _, _, _, _, _, _ ]
+             *      ^
+             *      1: 2
+             *   initial bucket has a 0 key (so it doesn't belong in index 1)
+             *   dib(0: 3, 1) == 1, therefore, 0 is further from it's initial bucket than 1
+             *
+             *   dib(0: 3, 1) > dib(1: 2, 1) => 1 > 0
+             *
+             * Example 2:
+             *
+             * [ _, x, x, 2: 1, _, _, _, _, _, _, _ ]
+             *            ^
+             *            1: 2
+             *   initial bucket has a 2 key (so it doesn't belong in index 3)
+             *   dib(2: 1, 3) == 1,
+             *
+             *   dib(2: 1, 3) < dib(1: 2, 3) => 1 < 2
+             *
+             *   So we swap and continue moving with 2: 1
+             *
+             * [ _, x, x, 1: 2, _, _, _, _, _, _, _ ]
+             *            ^
+             *            2: 1
+             */
             if self.entries[i.into()].dib < dibn {
                 let temp_data: RHData<K, V> = self.entries[i.into()].data;
                 let temp_dib = self.entries[i.into()].dib;
@@ -135,9 +130,7 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
             dibn += K::from(1);
         }
 
-        // lcov: ignore-start
         unreachable!("Bounds check happened at the start");
-        // lcov: ignore-end
     }
 
     pub fn get(&self, key: K) -> AccessRes<V> {
@@ -196,7 +189,8 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
                     let hole: K = (key + i) % K::from(N);
                     let next: K = (key + i + K::from(1)) % K::from(N);
 
-                    if !self.entries[next.into()].present || self.entries[next.into()].dib == K::from(0)
+                    if !self.entries[next.into()].present
+                        || self.entries[next.into()].dib == K::from(0)
                     {
                         self.entries[hole.into()].present = false;
                         assert!(self.len > 0);
@@ -229,17 +223,23 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
     pub fn get_expect(&self, key: K) -> V {
         let res = self.get(key);
         assert!(matches!(res, AccessRes::Success(_)));
-        if let AccessRes::Success(x) = res { x } else { unreachable!() }
+        if let AccessRes::Success(x) = res {
+            x
+        } else {
+            unreachable!()
+        }
     }
 
     pub fn delete_expect(&mut self, key: K) -> V {
         let res = self.delete(key);
         assert!(matches!(res, AccessRes::Success(_)));
-        if let AccessRes::Success(x) = res { x } else { unreachable!() }
+        if let AccessRes::Success(x) = res {
+            x
+        } else {
+            unreachable!()
+        }
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {
@@ -299,7 +299,7 @@ mod tests {
     fn test_delete_returns_correct_value_after_shift() {
         let mut ht = make_ht::<8>();
 
-        // Order doesn't matter on hash collisions 
+        // Order doesn't matter on hash collisions
         // Buckets aren't "Sticky" during delete
 
         ht.insert_expect(1, 1000);
@@ -318,33 +318,83 @@ mod tests {
 
         {
             /*
-            *      0  1   2   3
-            * [ _, 1, 25, 9, 17,_ , _, _ ]
-            *             ^
-            *             3
-            *      dib(9, 3) == 2 
-            *      dib(3, 3) == 0
-            *      dib(9, 3) > dib(3, 3) 
-            *      DONT SWAP
-            *
-            *      0  1   2   3
-            * [ _, 1, 25, 9, 17, _ , _, _ ]
-            *                 ^
-            *                 3
-            *      dib(17, 4) == 3
-            *      dib(3, 4) == 1
-            *      dib(17, 4) > dib(3, 4) 
-            *      DONT SWAP
-            *
-            * [ _, 1, 25, 9, 17, 3, _, _ ]
-            */
+             *      0  1   2   3
+             * [ _, 1, 25, 9, 17,_ , _, _ ]
+             *             ^
+             *             3
+             *      dib(9, 3) == 2
+             *      dib(3, 3) == 0
+             *      dib(9, 3) > dib(3, 3)
+             *      DONT SWAP
+             *
+             *      0  1   2   3
+             * [ _, 1, 25, 9, 17, _ , _, _ ]
+             *                 ^
+             *                 3
+             *      dib(17, 4) == 3
+             *      dib(3, 4) == 1
+             *      dib(17, 4) > dib(3, 4)
+             *      DONT SWAP
+             *
+             * [ _, 1, 25, 9, 17, 3, _, _ ]
+             */
 
             assert_eq!(ht.entries[0].present, false);
-            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 1, value: 1000 }, present: true });
-            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key : 25, value: 4000 }, present: true });
-            assert_eq!(ht.entries[3], RHFrame { dib: 2, data: RHData { key : 9, value: 2000 }, present: true });
-            assert_eq!(ht.entries[4], RHFrame { dib: 3, data: RHData { key : 17, value: 3000 }, present: true });
-            assert_eq!(ht.entries[5], RHFrame { dib: 2, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 0,
+                    data: RHData {
+                        key: 1,
+                        value: 1000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 1,
+                    data: RHData {
+                        key: 25,
+                        value: 4000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 2,
+                    data: RHData {
+                        key: 9,
+                        value: 2000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[4],
+                RHFrame {
+                    dib: 3,
+                    data: RHData {
+                        key: 17,
+                        value: 3000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[5],
+                RHFrame {
+                    dib: 2,
+                    data: RHData {
+                        key: 3,
+                        value: 5000
+                    },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[6].present, false);
             assert_eq!(ht.entries[7].present, false);
 
@@ -361,10 +411,50 @@ mod tests {
             // [ _, 1, 9, 17, 3, _, _, _, _, _ ]
 
             assert_eq!(ht.entries[0].present, false);
-            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 1, value: 1000 }, present: true });
-            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key : 9, value: 2000 }, present: true });
-            assert_eq!(ht.entries[3], RHFrame { dib: 2, data: RHData { key : 17, value: 3000 }, present: true });
-            assert_eq!(ht.entries[4], RHFrame { dib: 1, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 0,
+                    data: RHData {
+                        key: 1,
+                        value: 1000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 1,
+                    data: RHData {
+                        key: 9,
+                        value: 2000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 2,
+                    data: RHData {
+                        key: 17,
+                        value: 3000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[4],
+                RHFrame {
+                    dib: 1,
+                    data: RHData {
+                        key: 3,
+                        value: 5000
+                    },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[5].present, false);
             assert_eq!(ht.entries[6].present, false);
             assert_eq!(ht.entries[7].present, false);
@@ -382,9 +472,39 @@ mod tests {
             // [ _, 1, 17, 3, _, _, _, _ ]
 
             assert_eq!(ht.entries[0].present, false);
-            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 1, value: 1000 }, present: true });
-            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key : 17, value: 3000 }, present: true });
-            assert_eq!(ht.entries[3], RHFrame { dib: 0, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 0,
+                    data: RHData {
+                        key: 1,
+                        value: 1000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 1,
+                    data: RHData {
+                        key: 17,
+                        value: 3000
+                    },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 0,
+                    data: RHData {
+                        key: 3,
+                        value: 5000
+                    },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[4].present, false);
             assert_eq!(ht.entries[5].present, false);
             assert_eq!(ht.entries[6].present, false);
@@ -403,9 +523,29 @@ mod tests {
             // [ _, 17, _, 3, _, _, _, _ ]
 
             assert_eq!(ht.entries[0].present, false);
-            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 17, value: 3000 }, present: true });
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 0,
+                    data: RHData {
+                        key: 17,
+                        value: 3000
+                    },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[2].present, false);
-            assert_eq!(ht.entries[3], RHFrame { dib: 0, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 0,
+                    data: RHData {
+                        key: 3,
+                        value: 5000
+                    },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[4].present, false);
             assert_eq!(ht.entries[5].present, false);
             assert_eq!(ht.entries[6].present, false);
@@ -426,7 +566,17 @@ mod tests {
             assert_eq!(ht.entries[0].present, false);
             assert_eq!(ht.entries[1].present, false);
             assert_eq!(ht.entries[2].present, false);
-            assert_eq!(ht.entries[3], RHFrame { dib: 0, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 0,
+                    data: RHData {
+                        key: 3,
+                        value: 5000
+                    },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[4].present, false);
             assert_eq!(ht.entries[5].present, false);
             assert_eq!(ht.entries[6].present, false);
@@ -492,15 +642,15 @@ mod tests {
     fn test_absences() {
         let mut ht = make_ht::<8>();
 
-        assert!(matches!(ht.get(3), AccessRes::DoesntExist));    // Not present
+        assert!(matches!(ht.get(3), AccessRes::DoesntExist)); // Not present
         assert!(matches!(ht.delete(3), AccessRes::DoesntExist)); // Not present
 
         ht.insert_expect(0, 1);
         ht.insert_expect(1, 1);
         ht.insert_expect(2, 1);
 
-        assert!(matches!(ht.get(3), AccessRes::DoesntExist));    // Not present
-        assert!(matches!(ht.get(9), AccessRes::DoesntExist));    // Present - still return DoesntExist
+        assert!(matches!(ht.get(3), AccessRes::DoesntExist)); // Not present
+        assert!(matches!(ht.get(9), AccessRes::DoesntExist)); // Present - still return DoesntExist
         assert!(matches!(ht.delete(3), AccessRes::DoesntExist)); // Not present
         assert!(matches!(ht.delete(9), AccessRes::DoesntExist)); // Present - still return DoesntExist
     }
@@ -516,11 +666,11 @@ mod tests {
 
         assert!(matches!(ht.insert(9, 1), InsertRes::Full));
 
-        assert!(matches!(ht.get(12), AccessRes::DoesntExist));    // Full
+        assert!(matches!(ht.get(12), AccessRes::DoesntExist)); // Full
         assert!(matches!(ht.delete(12), AccessRes::DoesntExist)); // Full
     }
 
-      #[test]
+    #[test]
     fn test_swap_up() {
         let mut ht = make_ht::<5>();
         ht.insert_expect(0, 1);
@@ -532,35 +682,70 @@ mod tests {
 
         {
             /*
-            * [ 0, 5, 1, 2, _ ]
-            *      ^
-            *      11
-            *    dib(5) = 1 
-            *    dib(11) = 0
-            *    DONT SWAP
-            *
-            * [ 0, 5, 1, 2, _ ]
-            *         ^
-            *         11
-            *    dib(11) = 1
-            *    dib(1) = 1
-            *    DONT SWAP
-            *
-            * [ 0, 5, 1, 2, _ ]
-            *            ^
-            *            11
-            *    dib(11) = 2
-            *    dib(2) = 1
-            *    SWAP
-            *
-            * [ 0, 5, 1, 11, 2 ]
-            */
+             * [ 0, 5, 1, 2, _ ]
+             *      ^
+             *      11
+             *    dib(5) = 1
+             *    dib(11) = 0
+             *    DONT SWAP
+             *
+             * [ 0, 5, 1, 2, _ ]
+             *         ^
+             *         11
+             *    dib(11) = 1
+             *    dib(1) = 1
+             *    DONT SWAP
+             *
+             * [ 0, 5, 1, 2, _ ]
+             *            ^
+             *            11
+             *    dib(11) = 2
+             *    dib(2) = 1
+             *    SWAP
+             *
+             * [ 0, 5, 1, 11, 2 ]
+             */
 
-            assert_eq!(ht.entries[0], RHFrame { dib: 0, data: RHData { key: 0, value: 1 }, present: true });
-            assert_eq!(ht.entries[1], RHFrame { dib: 1, data: RHData { key: 5, value: 1 }, present: true });
-            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key: 1, value: 1 }, present: true });
-            assert_eq!(ht.entries[3], RHFrame { dib: 2, data: RHData { key: 11, value: 1 }, present: true });
-            assert_eq!(ht.entries[4], RHFrame { dib: 2, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(
+                ht.entries[0],
+                RHFrame {
+                    dib: 0,
+                    data: RHData { key: 0, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 1,
+                    data: RHData { key: 5, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 1,
+                    data: RHData { key: 1, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 2,
+                    data: RHData { key: 11, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[4],
+                RHFrame {
+                    dib: 2,
+                    data: RHData { key: 2, value: 1 },
+                    present: true
+                }
+            );
 
             assert_eq!(ht.get_expect(0), 1);
             assert_eq!(ht.get_expect(5), 1);
@@ -573,10 +758,38 @@ mod tests {
 
         {
             // [ 5, 1, 11, 2, _ ]
-            assert_eq!(ht.entries[0], RHFrame { dib: 0, data: RHData { key: 5, value: 1 }, present: true });
-            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key: 1, value: 1 }, present: true });
-            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key: 11, value: 1 }, present: true });
-            assert_eq!(ht.entries[3], RHFrame { dib: 1, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(
+                ht.entries[0],
+                RHFrame {
+                    dib: 0,
+                    data: RHData { key: 5, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 0,
+                    data: RHData { key: 1, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 1,
+                    data: RHData { key: 11, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 1,
+                    data: RHData { key: 2, value: 1 },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[4].present, false);
 
             assert_eq!(ht.get_expect(5), 1);
@@ -591,9 +804,30 @@ mod tests {
         {
             // [ _, 1, 11, 2, _ ]
             assert_eq!(ht.entries[0].present, false);
-            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key: 1, value: 1 }, present: true });
-            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key: 11, value: 1 }, present: true });
-            assert_eq!(ht.entries[3], RHFrame { dib: 1, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 0,
+                    data: RHData { key: 1, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 1,
+                    data: RHData { key: 11, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[3],
+                RHFrame {
+                    dib: 1,
+                    data: RHData { key: 2, value: 1 },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[4].present, false);
 
             assert!(matches!(ht.get(0), AccessRes::DoesntExist));
@@ -608,8 +842,22 @@ mod tests {
         {
             // [ _, 11, 2, _, _ ]
             assert_eq!(ht.entries[0].present, false);
-            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key: 11, value: 1 }, present: true });
-            assert_eq!(ht.entries[2], RHFrame { dib: 0, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(
+                ht.entries[1],
+                RHFrame {
+                    dib: 0,
+                    data: RHData { key: 11, value: 1 },
+                    present: true
+                }
+            );
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 0,
+                    data: RHData { key: 2, value: 1 },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[3].present, false);
             assert_eq!(ht.entries[4].present, false);
 
@@ -626,7 +874,14 @@ mod tests {
             // [ _, _, 2, _, _ ]
             assert_eq!(ht.entries[0].present, false);
             assert_eq!(ht.entries[1].present, false);
-            assert_eq!(ht.entries[2], RHFrame { dib: 0, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(
+                ht.entries[2],
+                RHFrame {
+                    dib: 0,
+                    data: RHData { key: 2, value: 1 },
+                    present: true
+                }
+            );
             assert_eq!(ht.entries[3].present, false);
             assert_eq!(ht.entries[4].present, false);
 
