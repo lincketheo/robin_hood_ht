@@ -135,9 +135,9 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
             dibn += K::from(1);
         }
 
-        // grcov: ignore-start
+        // lcov: ignore-start
         unreachable!("Bounds check happened at the start");
-        // grcov: ignore-end
+        // lcov: ignore-end
     }
 
     pub fn get(&self, key: K) -> AccessRes<V> {
@@ -506,7 +506,7 @@ mod tests {
     }
 
     #[test]
-    fn test_edge_cases() {
+    fn test_full_or_empty() {
         let mut ht = make_ht::<3>();
 
         // Insert into the same spots - and fill it up
@@ -518,5 +518,140 @@ mod tests {
 
         assert!(matches!(ht.get(12), AccessRes::DoesntExist));    // Full
         assert!(matches!(ht.delete(12), AccessRes::DoesntExist)); // Full
+    }
+
+      #[test]
+    fn test_swap_up() {
+        let mut ht = make_ht::<5>();
+        ht.insert_expect(0, 1);
+        ht.insert_expect(5, 1);
+        ht.insert_expect(1, 1);
+        ht.insert_expect(2, 1);
+
+        ht.insert_expect(11, 1);
+
+        {
+            /*
+            * [ 0, 5, 1, 2, _ ]
+            *      ^
+            *      11
+            *    dib(5) = 1 
+            *    dib(11) = 0
+            *    DONT SWAP
+            *
+            * [ 0, 5, 1, 2, _ ]
+            *         ^
+            *         11
+            *    dib(11) = 1
+            *    dib(1) = 1
+            *    DONT SWAP
+            *
+            * [ 0, 5, 1, 2, _ ]
+            *            ^
+            *            11
+            *    dib(11) = 2
+            *    dib(2) = 1
+            *    SWAP
+            *
+            * [ 0, 5, 1, 11, 2 ]
+            */
+
+            assert_eq!(ht.entries[0], RHFrame { dib: 0, data: RHData { key: 0, value: 1 }, present: true });
+            assert_eq!(ht.entries[1], RHFrame { dib: 1, data: RHData { key: 5, value: 1 }, present: true });
+            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key: 1, value: 1 }, present: true });
+            assert_eq!(ht.entries[3], RHFrame { dib: 2, data: RHData { key: 11, value: 1 }, present: true });
+            assert_eq!(ht.entries[4], RHFrame { dib: 2, data: RHData { key: 2, value: 1 }, present: true });
+
+            assert_eq!(ht.get_expect(0), 1);
+            assert_eq!(ht.get_expect(5), 1);
+            assert_eq!(ht.get_expect(1), 1);
+            assert_eq!(ht.get_expect(11), 1);
+            assert_eq!(ht.get_expect(2), 1);
+        }
+
+        assert!(matches!(ht.delete(0), AccessRes::Success(1)));
+
+        {
+            // [ 5, 1, 11, 2, _ ]
+            assert_eq!(ht.entries[0], RHFrame { dib: 0, data: RHData { key: 5, value: 1 }, present: true });
+            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key: 1, value: 1 }, present: true });
+            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key: 11, value: 1 }, present: true });
+            assert_eq!(ht.entries[3], RHFrame { dib: 1, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(ht.entries[4].present, false);
+
+            assert_eq!(ht.get_expect(5), 1);
+            assert_eq!(ht.get_expect(1), 1);
+            assert_eq!(ht.get_expect(11), 1);
+            assert_eq!(ht.get_expect(2), 1);
+            assert!(matches!(ht.get(0), AccessRes::DoesntExist));
+        }
+
+        assert!(matches!(ht.delete(5), AccessRes::Success(1)));
+
+        {
+            // [ _, 1, 11, 2, _ ]
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key: 1, value: 1 }, present: true });
+            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key: 11, value: 1 }, present: true });
+            assert_eq!(ht.entries[3], RHFrame { dib: 1, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(ht.entries[4].present, false);
+
+            assert!(matches!(ht.get(0), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(5), AccessRes::DoesntExist));
+            assert_eq!(ht.get_expect(1), 1);
+            assert_eq!(ht.get_expect(11), 1);
+            assert_eq!(ht.get_expect(2), 1);
+        }
+
+        assert!(matches!(ht.delete(1), AccessRes::Success(1)));
+
+        {
+            // [ _, 11, 2, _, _ ]
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key: 11, value: 1 }, present: true });
+            assert_eq!(ht.entries[2], RHFrame { dib: 0, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(ht.entries[3].present, false);
+            assert_eq!(ht.entries[4].present, false);
+
+            assert!(matches!(ht.get(0), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(5), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(1), AccessRes::DoesntExist));
+            assert_eq!(ht.get_expect(11), 1);
+            assert_eq!(ht.get_expect(2), 1);
+        }
+
+        assert!(matches!(ht.delete(11), AccessRes::Success(1)));
+
+        {
+            // [ _, _, 2, _, _ ]
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1].present, false);
+            assert_eq!(ht.entries[2], RHFrame { dib: 0, data: RHData { key: 2, value: 1 }, present: true });
+            assert_eq!(ht.entries[3].present, false);
+            assert_eq!(ht.entries[4].present, false);
+
+            assert!(matches!(ht.get(0), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(5), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(1), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(11), AccessRes::DoesntExist));
+            assert_eq!(ht.get_expect(2), 1);
+        }
+
+        assert!(matches!(ht.delete(2), AccessRes::Success(1)));
+
+        {
+            // [ _, _, _, _, _ ]
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1].present, false);
+            assert_eq!(ht.entries[2].present, false);
+            assert_eq!(ht.entries[3].present, false);
+            assert_eq!(ht.entries[4].present, false);
+
+            assert!(matches!(ht.get(0), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(5), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(1), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(11), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(2), AccessRes::DoesntExist));
+        }
     }
 }
