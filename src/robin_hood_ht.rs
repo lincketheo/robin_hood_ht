@@ -9,11 +9,30 @@ pub trait Key:
     + AddAssign
     + SubAssign
     + RemAssign
-    + From<usize>
-    + Into<usize>
     + PartialOrd
 {
+    const ZERO: Self;
+    const ONE: Self;
+    fn as_index(self) -> usize;
 }
+
+impl Key for u8    { const ZERO: Self = 0; const ONE: Self = 1; fn as_index(self) -> usize { self as usize } }
+impl Key for u16   { const ZERO: Self = 0; const ONE: Self = 1; fn as_index(self) -> usize { self as usize } }
+impl Key for u32   { const ZERO: Self = 0; const ONE: Self = 1; fn as_index(self) -> usize { self as usize } }
+impl Key for u64   { const ZERO: Self = 0; const ONE: Self = 1; fn as_index(self) -> usize { self as usize } }
+impl Key for usize { const ZERO: Self = 0; const ONE: Self = 1; fn as_index(self) -> usize { self } }
+
+impl Value for u8   {} 
+impl Value for u16  {} 
+impl Value for u32  {} 
+impl Value for u64  {} 
+impl Value for usize{} 
+
+impl Value for i8   {} 
+impl Value for i16  {} 
+impl Value for i32  {} 
+impl Value for i64  {} 
+impl Value for isize{} 
 
 pub trait Value: Copy {}
 
@@ -25,7 +44,7 @@ struct RHData<K: Key, V: Value> {
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 struct RHFrame<K: Key, V: Value> {
-    dib: K,
+    dib: usize,
     data: RHData<K, V>,
     present: bool,
 }
@@ -64,11 +83,11 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
             return InsertRes::Full;
         }
 
-        let mut dibn: K = K::from(0);
+        let mut dibn: usize = 0;
         let mut data = RHData { key, value };
 
         for _ in 0..N {
-            let i: K = (data.key + dibn) % K::from(N);
+            let i = (data.key.as_index() + dibn) % N;
 
             /*
              * [ _, _, _, _, _, _, _, _, _, _, _ ]
@@ -76,10 +95,10 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
              *   initial bucket is not present - just insert it
              * [ _, 1: 2, _, _, _, _, _, _, _, _, _ ]
              */
-            if !self.entries[i.into()].present {
-                self.entries[i.into()].data = data;
-                self.entries[i.into()].dib = dibn;
-                self.entries[i.into()].present = true;
+            if !self.entries[i].present {
+                self.entries[i].data = data;
+                self.entries[i].dib = dibn;
+                self.entries[i].present = true;
                 self.len += 1;
                 return InsertRes::Success;
             }
@@ -111,23 +130,23 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
              *            ^
              *            2: 1
              */
-            if self.entries[i.into()].dib < dibn {
-                let temp_data: RHData<K, V> = self.entries[i.into()].data;
-                let temp_dib = self.entries[i.into()].dib;
+            if self.entries[i].dib < dibn {
+                let temp_data: RHData<K, V> = self.entries[i].data;
+                let temp_dib = self.entries[i].dib;
 
-                self.entries[i.into()].data = data;
-                self.entries[i.into()].dib = dibn;
+                self.entries[i].data = data;
+                self.entries[i].dib = dibn;
 
                 dibn = temp_dib;
                 data = temp_data;
             }
 
             // Compare keys for duplicates
-            if self.entries[i.into()].data.key == data.key {
+            if self.entries[i].data.key == data.key {
                 return InsertRes::Exists;
             }
 
-            dibn += K::from(1);
+            dibn += 1;
         }
 
         unreachable!("Bounds check happened at the start");
@@ -138,26 +157,26 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
             return AccessRes::DoesntExist;
         }
 
-        let mut dibn: K = K::from(0);
+        let mut dibn: usize = 0;
 
         for i in 0..N {
-            let i: K = (key + K::from(i)) % K::from(N);
+            let i: usize = (key.as_index() + i) % N;
 
             // Not present — can't be here
-            if !self.entries[i.into()].present {
+            if !self.entries[i].present {
                 return AccessRes::DoesntExist;
             }
 
             // DIB invariant broken — not here either
-            if self.entries[i.into()].dib < dibn {
+            if self.entries[i].dib < dibn {
                 return AccessRes::DoesntExist;
             }
 
-            if self.entries[i.into()].data.key == key {
-                return AccessRes::Success(self.entries[i.into()].data.value);
+            if self.entries[i].data.key == key {
+                return AccessRes::Success(self.entries[i].data.value);
             }
 
-            dibn += K::from(1);
+            dibn += 1;
         }
 
         AccessRes::DoesntExist
@@ -168,48 +187,48 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
             return AccessRes::DoesntExist;
         }
 
-        let mut dibn: K = K::from(0);
-        let mut i: K = K::from(0);
+        let mut dibn: usize = 0;
+        let mut i: usize = 0;
 
-        while i < K::from(N) {
-            let _i: K = (key + i) % K::from(N);
+        while i < N {
+            let _i: usize = (key.as_index() + i) % N;
 
-            if !self.entries[_i.into()].present {
+            if !self.entries[_i].present {
                 return AccessRes::DoesntExist;
             }
 
-            if self.entries[_i.into()].dib < dibn {
+            if self.entries[_i].dib < dibn {
                 return AccessRes::DoesntExist;
             }
 
-            if self.entries[_i.into()].data.key == key {
-                let deleted_value = self.entries[_i.into()].data.value;
+            if self.entries[_i].data.key == key {
+                let deleted_value = self.entries[_i].data.value;
 
-                while i < K::from(N) {
-                    let hole: K = (key + i) % K::from(N);
-                    let next: K = (key + i + K::from(1)) % K::from(N);
+                while i < N {
+                    let hole: usize = (key.as_index() + i) % N;
+                    let next: usize = (key.as_index() + i + 1) % N;
 
-                    if !self.entries[next.into()].present
-                        || self.entries[next.into()].dib == K::from(0)
+                    if !self.entries[next].present
+                        || self.entries[next].dib == 0
                     {
-                        self.entries[hole.into()].present = false;
+                        self.entries[hole].present = false;
                         assert!(self.len > 0);
                         self.len -= 1;
                         return AccessRes::Success(deleted_value);
                     }
 
-                    self.entries[hole.into()].data = self.entries[next.into()].data;
-                    assert!(self.entries[next.into()].dib > K::from(0));
-                    self.entries[hole.into()].dib = self.entries[next.into()].dib - K::from(1);
+                    self.entries[hole].data = self.entries[next].data;
+                    assert!(self.entries[next].dib > 0);
+                    self.entries[hole].dib = self.entries[next].dib - 1;
 
-                    i += K::from(1);
+                    i += 1;
                 }
 
                 unreachable!();
             }
 
-            dibn += K::from(1);
-            i += K::from(1);
+            dibn += 1;
+            i += 1;
         }
 
         AccessRes::DoesntExist
@@ -244,9 +263,6 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    impl Key for usize {}
-    impl Value for i32 {}
 
     fn make_ht<const N: usize>() -> RobinHoodHt<usize, i32, N> {
         RobinHoodHt {
