@@ -1,20 +1,5 @@
 use std::ops::{Add, Sub, Rem, AddAssign, SubAssign, RemAssign};
 
-/// Trait bound for hash table keys.
-///
-/// A `Key` is used both as the hash input (via `%` modulo into the bucket array)
-/// and as the DIB (distance-from-initial-bucket) counter, so it must support
-/// the full set of arithmetic operations as well as conversion to/from [`usize`]
-/// for indexing into the backing array.
-///
-/// # Implementing `Key`
-///
-/// Any integer type that satisfies the supertraits qualifies. The blanket impl
-/// for [`usize`] in the test module shows the minimal boilerplate required:
-///
-/// ```rust
-/// impl Key for usize {}
-/// ```
 pub trait Key:
     Copy
     + Default
@@ -29,119 +14,53 @@ pub trait Key:
     + PartialOrd
 {}
 
-/// Trait bound for hash table values.
-///
-/// Values must be [`Copy`] so they can be moved freely during Robin Hood
-/// swaps and the backward-shift deletion phase without requiring allocation.
-///
-/// # Implementing `Value`
-///
-/// ```rust
-/// impl Value for i32 {}
-/// ```
 pub trait Value:
     Copy
 {}
 
-#[derive(Copy, Clone, Debug)]
-struct RHData<K: Key, V: Value> {
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+struct RHData<K: Key, V: Value>
+{
     key: K,
-    value: V,
+    value: V
 }
 
-#[derive(Copy, Clone, Debug)]
-struct RHFrame<K: Key, V: Value> {
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+struct RHFrame<K: Key, V: Value>
+{
     dib: K,
     data: RHData<K, V>,
-    present: bool,
+    present: bool
 }
 
-/// A fixed-capacity Robin Hood open-addressing hash table.
-///
-/// # Overview
-///
-/// Items are stored inline in an array of `N` slots. The initial bucket for a
-/// key `k` is `k % N`. On collision, probing advances linearly and applies the
-/// **Robin Hood** heuristic: an incoming element that has travelled further from
-/// its initial bucket than the element currently occupying a slot will *steal*
-/// that slot, displacing the "rich" element onward. This keeps the variance in
-/// probe lengths low and enables an early-exit in lookups (see [`get`]).
-///
-/// # Type parameters
-///
-/// - `K` — key type; must implement [`Key`].
-/// - `V` — value type; must implement [`Value`].
-/// - `N` — compile-time capacity. Choose a value larger than the maximum number
-///   of elements you intend to store; a load factor around 0.7 is typical.
-///
-/// # Example
-///
-/// ```rust
-/// impl Key for usize {}
-/// impl Value for i32 {}
-///
-/// let mut ht = RobinHoodHt::<usize, i32, 16> {
-///     entries: [RHFrame { dib: 0, data: RHData { key: 0, value: 0 }, present: false }; 16],
-/// };
-///
-/// assert_eq!(ht.insert(1, 42), InsertRes::Success);
-/// assert_eq!(ht.insert(1, 99), InsertRes::Exists);  // duplicate
-///
-/// if let AccessRes::Success(v) = ht.get(1) {
-///     assert_eq!(v, 42);
-/// }
-///
-/// ht.delete(1);
-/// assert!(matches!(ht.get(1), AccessRes::DoesntExist));
-/// ```
-///
-/// [`get`]: RobinHoodHt::get
-pub struct RobinHoodHt<K: Key, V: Value, const N: usize> {
-    entries: [RHFrame<K, V>; N],
+pub struct RobinHoodHt<K: Key, V: Value, const N: usize>
+{
+    entries: [RHFrame<K, V>; N]
 }
 
-/// Result of an [`insert`](RobinHoodHt::insert) operation.
 #[derive(Debug, PartialEq)]
 pub enum InsertRes {
-    /// The key–value pair was inserted successfully.
     Success,
-    /// The key already exists in the table. The stored value is unchanged.
     Exists,
-    /// Every slot was probed without finding an empty one. Increase `N`.
-    Full,
+    Full
 }
 
-/// Result of a [`get`](RobinHoodHt::get) or [`delete`](RobinHoodHt::delete) operation.
 #[derive(Debug)]
 pub enum AccessRes<V: Value> {
-    /// The key was found. Contains the associated value.
     Success(V),
-    /// The key is not present in the table.
-    DoesntExist,
+    DoesntExist
 }
 
-impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
-    /// Inserts `key`/`value` into the table.
-    ///
-    /// The initial bucket is `key % N`. If that slot is occupied the probe
-    /// advances linearly, applying the Robin Hood swap wherever the incoming
-    /// element has a higher DIB than the resident:
-    ///
-    /// ```text
-    /// [ _, 0:v, _, _, _, _ ]   insert key=1
-    ///      ^
-    ///      slot 1 — occupied by key=0 (DIB 1), incoming DIB is 0 → no swap, probe on
-    ///
-    /// [ _, 0:v, x:v, 1:v, _ ]  insert key=2
-    ///               ^
-    ///               slot 3 — occupied by key=1 (DIB 2), incoming DIB is 1 → swap
-    /// ```
-    ///
-    /// # Returns
-    ///
-    /// - [`InsertRes::Success`] — inserted.
-    /// - [`InsertRes::Exists`] — `key` is already present; value unchanged.
-    /// - [`InsertRes::Full`] — all `N` slots were probed; table is full.
+impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
+{
+    /**
+    * Key = 1 
+    * Value = 2
+    *
+    * [ _, _, _, _, _, _, _, _, _, _, _ ]
+    *      ^
+    *   initial bucket
+    */
     pub fn insert(&mut self, key: K, value: V) -> InsertRes {
         let mut dibn: K = K::default();
         let mut data = RHData { key, value };
@@ -149,6 +68,12 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
         for _ in 0..N {
             let i: K = (data.key + dibn) % K::from(N);
 
+            /*
+            * [ _, _, _, _, _, _, _, _, _, _, _ ]
+            *      ^
+            *   initial bucket is not present - just insert it
+            * [ _, 1: 2, _, _, _, _, _, _, _, _, _ ]
+            */
             if !self.entries[i.into()].present {
                 self.entries[i.into()].data = data;
                 self.entries[i.into()].dib = dibn;
@@ -156,6 +81,33 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
                 return InsertRes::Success;
             }
 
+            /*
+            * Example 1:
+            *
+            * [ x, 0: 3, _, _, _, _, _, _, _, _, _ ]
+            *      ^
+            *      1: 2
+            *   initial bucket has a 0 key (so it doesn't belong in index 1)
+            *   dib(0: 3, 1) == 1, therefore, 0 is further from it's initial bucket than 1 
+            *
+            *   dib(0: 3, 1) > dib(1: 2, 1) => 1 > 0
+            *
+            * Example 2:
+            *
+            * [ _, x, x, 2: 1, _, _, _, _, _, _, _ ]
+            *            ^
+            *            1: 2
+            *   initial bucket has a 2 key (so it doesn't belong in index 3)
+            *   dib(2: 1, 3) == 1,  
+            *
+            *   dib(2: 1, 3) < dib(1: 2, 3) => 1 < 2
+            *
+            *   So we swap and continue moving with 2: 1
+            *
+            * [ _, x, x, 1: 2, _, _, _, _, _, _, _ ]
+            *            ^
+            *            2: 1
+            */
             if self.entries[i.into()].dib < dibn {
                 let temp_data: RHData<K, V> = self.entries[i.into()].data;
                 let temp_dib = self.entries[i.into()].dib;
@@ -167,6 +119,7 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
                 data = temp_data;
             }
 
+            // Compare keys for duplicates
             if self.entries[i.into()].data.key == data.key {
                 return InsertRes::Exists;
             }
@@ -177,32 +130,18 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
         InsertRes::Full
     }
 
-    /// Looks up `key` and returns a copy of its associated value.
-    ///
-    /// Probing starts at `key % N` and advances linearly. Two conditions allow
-    /// an early exit without scanning every slot:
-    ///
-    /// 1. An **empty slot** is encountered — the key cannot be further along
-    ///    the probe chain because insertion would have stopped here.
-    /// 2. The **DIB invariant is broken** — the resident element's DIB is less
-    ///    than the current probe distance, which is impossible if the sought key
-    ///    had been inserted at this position (Robin Hood would have swapped it
-    ///    closer to its initial bucket).
-    ///
-    /// # Returns
-    ///
-    /// - [`AccessRes::Success(v)`](AccessRes::Success) — key found, value returned.
-    /// - [`AccessRes::DoesntExist`] — key not in the table.
     pub fn get(&self, key: K) -> AccessRes<V> {
         let mut dibn: K = K::default();
 
         for i in 0..N {
             let i: K = (key + K::from(i)) % K::from(N);
 
+            // Not present — can't be here
             if !self.entries[i.into()].present {
                 return AccessRes::DoesntExist;
             }
 
+            // DIB invariant broken — not here either
             if self.entries[i.into()].dib < dibn {
                 return AccessRes::DoesntExist;
             }
@@ -217,28 +156,6 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
         AccessRes::DoesntExist
     }
 
-    /// Removes `key` from the table and returns its value.
-    ///
-    /// After locating the key with the same probe logic as [`get`], the slot is
-    /// removed and the cluster is repaired with a **backward shift**: each
-    /// following element whose DIB is greater than 0 is moved one slot to the
-    /// left (with its DIB decremented), preserving the invariants relied on by
-    /// [`get`] and [`insert`]. Shifting stops at the first empty slot or the
-    /// first element that is already at its initial bucket (DIB == 0).
-    ///
-    /// ```text
-    /// before: [ _, 1:100, 9:200, _, _, _, _, _ ]   delete key=1
-    ///                              ← shift
-    /// after:  [ _, 9:200, _,     _, _, _, _, _ ]
-    /// ```
-    ///
-    /// # Returns
-    ///
-    /// - [`AccessRes::Success(v)`](AccessRes::Success) — key found and removed, value returned.
-    /// - [`AccessRes::DoesntExist`] — key not in the table; nothing changed.
-    ///
-    /// [`get`]: RobinHoodHt::get
-    /// [`insert`]: RobinHoodHt::insert
     pub fn delete(&mut self, key: K) -> AccessRes<V> {
         let mut dibn: K = K::default();
         let mut i: K = K::default();
@@ -261,8 +178,7 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
                     let hole: K = (key + i) % K::from(N);
                     let next: K = (key + i + K::from(1)) % K::from(N);
 
-                    if !self.entries[hole.into()].present
-                        || self.entries[next.into()].dib == K::from(0)
+                    if !self.entries[next.into()].present || self.entries[next.into()].dib == K::from(0)
                     {
                         self.entries[hole.into()].present = false;
                         return AccessRes::Success(deleted_value);
@@ -270,11 +186,12 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
 
                     self.entries[hole.into()].data = self.entries[next.into()].data;
                     assert!(self.entries[next.into()].dib > K::from(0));
-                    self.entries[hole.into()].dib =
-                        self.entries[next.into()].dib - K::from(1);
+                    self.entries[hole.into()].dib = self.entries[next.into()].dib - K::from(1);
 
                     i += K::from(1);
                 }
+
+                unreachable!();
             }
 
             dibn += K::from(1);
@@ -284,33 +201,25 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N> {
         AccessRes::DoesntExist
     }
 
-    /// Inserts `key`/`value`, panicking if the result is not [`InsertRes::Success`].
-    ///
-    /// Useful in tests and initialisation code where a failed insert indicates
-    /// a programming error rather than a recoverable condition.
     pub fn insert_expect(&mut self, key: K, value: V) {
         let res = self.insert(key, value);
         assert!(matches!(res, InsertRes::Success));
     }
 
-    /// Returns the value for `key`, panicking if it is not present.
-    ///
-    /// Useful in tests and code paths where the key is guaranteed to exist.
     pub fn get_expect(&self, key: K) -> V {
         let res = self.get(key);
         assert!(matches!(res, AccessRes::Success(_)));
         if let AccessRes::Success(x) = res { x } else { unreachable!() }
     }
 
-    /// Removes `key` and returns its value, panicking if it is not present.
-    ///
-    /// Useful in tests and code paths where the key is guaranteed to exist.
     pub fn delete_expect(&mut self, key: K) -> V {
         let res = self.delete(key);
         assert!(matches!(res, AccessRes::Success(_)));
         if let AccessRes::Success(x) = res { x } else { unreachable!() }
     }
 }
+
+
 
 #[cfg(test)]
 mod tests {
@@ -360,6 +269,7 @@ mod tests {
 
         assert!(matches!(ht.delete(2), AccessRes::Success(200)));
         assert!(matches!(ht.get(2), AccessRes::DoesntExist));
+
         assert_eq!(ht.get_expect(1), 100);
         assert_eq!(ht.get_expect(3), 300);
     }
@@ -368,21 +278,189 @@ mod tests {
     fn test_delete_returns_correct_value_after_shift() {
         let mut ht = make_ht::<8>();
 
-        ht.insert_expect(1, 1000);
-        ht.insert_expect(9, 2000);
+        // Order doesn't matter on hash collisions 
+        // Buckets aren't "Sticky" during delete
 
-        let res = ht.delete(1);
-        assert!(matches!(res, AccessRes::Success(1000)), "got {:?}", res);
+        ht.insert_expect(1, 1000);
+        ht.insert_expect(25, 4000);
+        ht.insert_expect(9, 2000);
+        ht.insert_expect(17, 3000);
+
+        assert_eq!(ht.get_expect(1), 1000);
+        assert_eq!(ht.get_expect(25), 4000);
         assert_eq!(ht.get_expect(9), 2000);
+        assert_eq!(ht.get_expect(17), 3000);
+
+        // [ _, 1, 25, 17, 9, _, _, _ ]
+
+        ht.insert_expect(3, 5000);
+
+        {
+            /*
+            *      0  1   2   3
+            * [ _, 1, 25, 9, 17,_ , _, _ ]
+            *             ^
+            *             3
+            *      dib(9, 3) == 2 
+            *      dib(3, 3) == 0
+            *      dib(9, 3) > dib(3, 3) 
+            *      DONT SWAP
+            *
+            *      0  1   2   3
+            * [ _, 1, 25, 9, 17, _ , _, _ ]
+            *                 ^
+            *                 3
+            *      dib(17, 4) == 3
+            *      dib(3, 4) == 1
+            *      dib(17, 4) > dib(3, 4) 
+            *      DONT SWAP
+            *
+            * [ _, 1, 25, 9, 17, 3, _, _ ]
+            */
+
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 1, value: 1000 }, present: true });
+            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key : 25, value: 4000 }, present: true });
+            assert_eq!(ht.entries[3], RHFrame { dib: 2, data: RHData { key : 9, value: 2000 }, present: true });
+            assert_eq!(ht.entries[4], RHFrame { dib: 3, data: RHData { key : 17, value: 3000 }, present: true });
+            assert_eq!(ht.entries[5], RHFrame { dib: 2, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(ht.entries[6].present, false);
+            assert_eq!(ht.entries[7].present, false);
+
+            assert_eq!(ht.get_expect(1), 1000);
+            assert_eq!(ht.get_expect(25), 4000);
+            assert_eq!(ht.get_expect(9), 2000);
+            assert_eq!(ht.get_expect(17), 3000);
+            assert_eq!(ht.get_expect(3), 5000);
+        }
+
+        assert!(matches!(ht.delete(25), AccessRes::Success(4000)));
+
+        {
+            // [ _, 1, 9, 17, 3, _, _, _, _, _ ]
+
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 1, value: 1000 }, present: true });
+            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key : 9, value: 2000 }, present: true });
+            assert_eq!(ht.entries[3], RHFrame { dib: 2, data: RHData { key : 17, value: 3000 }, present: true });
+            assert_eq!(ht.entries[4], RHFrame { dib: 1, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(ht.entries[5].present, false);
+            assert_eq!(ht.entries[6].present, false);
+            assert_eq!(ht.entries[7].present, false);
+
+            assert_eq!(ht.get_expect(1), 1000);
+            assert!(matches!(ht.get(25), AccessRes::DoesntExist));
+            assert_eq!(ht.get_expect(9), 2000);
+            assert_eq!(ht.get_expect(17), 3000);
+            assert_eq!(ht.get_expect(3), 5000);
+        }
+
+        assert!(matches!(ht.delete(9), AccessRes::Success(2000)));
+
+        {
+            // [ _, 1, 17, 3, _, _, _, _ ]
+
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 1, value: 1000 }, present: true });
+            assert_eq!(ht.entries[2], RHFrame { dib: 1, data: RHData { key : 17, value: 3000 }, present: true });
+            assert_eq!(ht.entries[3], RHFrame { dib: 0, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(ht.entries[4].present, false);
+            assert_eq!(ht.entries[5].present, false);
+            assert_eq!(ht.entries[6].present, false);
+            assert_eq!(ht.entries[7].present, false);
+
+            assert_eq!(ht.get_expect(1), 1000);
+            assert!(matches!(ht.get(25), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(9), AccessRes::DoesntExist));
+            assert_eq!(ht.get_expect(17), 3000);
+            assert_eq!(ht.get_expect(3), 5000);
+        }
+
+        assert!(matches!(ht.delete(1), AccessRes::Success(1000)));
+
+        {
+            // [ _, 17, _, 3, _, _, _, _ ]
+
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1], RHFrame { dib: 0, data: RHData { key : 17, value: 3000 }, present: true });
+            assert_eq!(ht.entries[2].present, false);
+            assert_eq!(ht.entries[3], RHFrame { dib: 0, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(ht.entries[4].present, false);
+            assert_eq!(ht.entries[5].present, false);
+            assert_eq!(ht.entries[6].present, false);
+            assert_eq!(ht.entries[7].present, false);
+
+            assert!(matches!(ht.get(1), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(25), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(9), AccessRes::DoesntExist));
+            assert_eq!(ht.get_expect(17), 3000);
+            assert_eq!(ht.get_expect(3), 5000);
+        }
+
+        assert!(matches!(ht.delete(17), AccessRes::Success(3000)));
+
+        {
+            // [ _, _, _, 3, _, _, _, _ ]
+
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1].present, false);
+            assert_eq!(ht.entries[2].present, false);
+            assert_eq!(ht.entries[3], RHFrame { dib: 0, data: RHData { key : 3, value: 5000 }, present: true });
+            assert_eq!(ht.entries[4].present, false);
+            assert_eq!(ht.entries[5].present, false);
+            assert_eq!(ht.entries[6].present, false);
+            assert_eq!(ht.entries[7].present, false);
+
+            assert!(matches!(ht.get(1), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(25), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(9), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(17), AccessRes::DoesntExist));
+            assert_eq!(ht.get_expect(3), 5000);
+        }
+
+        assert!(matches!(ht.delete(3), AccessRes::Success(5000)));
+
+        {
+            // [ _, _, _, _, _, _, _, _ ]
+
+            assert_eq!(ht.entries[0].present, false);
+            assert_eq!(ht.entries[1].present, false);
+            assert_eq!(ht.entries[2].present, false);
+            assert_eq!(ht.entries[3].present, false);
+            assert_eq!(ht.entries[4].present, false);
+            assert_eq!(ht.entries[5].present, false);
+            assert_eq!(ht.entries[6].present, false);
+            assert_eq!(ht.entries[7].present, false);
+
+            assert!(matches!(ht.get(1), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(25), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(9), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(17), AccessRes::DoesntExist));
+            assert!(matches!(ht.get(3), AccessRes::DoesntExist));
+        }
     }
 
     #[test]
-    fn test_collision_not_duplicate() {
+    fn test_full() {
         let mut ht = make_ht::<8>();
-        ht.insert_expect(8, 1);
-        let res = ht.insert(0, 2);
-        assert_eq!(res, InsertRes::Success);
-        assert_eq!(ht.get_expect(0), 2);
-        assert_eq!(ht.get_expect(8), 1);
+
+        ht.insert_expect(0, 1);
+        ht.insert_expect(1, 1);
+        ht.insert_expect(2, 1);
+        ht.insert_expect(3, 1);
+        ht.insert_expect(4, 1);
+        ht.insert_expect(5, 1);
+        ht.insert_expect(6, 1);
+        ht.insert_expect(7, 1);
+
+        assert_eq!(ht.insert(8, 1), InsertRes::Full);
+
+        // [ 0, 1, 2, 3, 4, 5, 6, 7, 8 ]
+
+        ht.delete_expect(2);
+
+        // [ 0, 1, _, 3, 4, 5, 6, 7, 8 ]
+
+        // ht.insert(
     }
 }
