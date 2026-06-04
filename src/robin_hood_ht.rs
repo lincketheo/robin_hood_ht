@@ -135,10 +135,16 @@ impl<K: Key, V: Value, const N: usize> RobinHoodHt<K, V, N>
             dibn += K::from(1);
         }
 
-        unreachable!();
+        // grcov: ignore-start
+        unreachable!("Bounds check happened at the start");
+        // grcov: ignore-end
     }
 
     pub fn get(&self, key: K) -> AccessRes<V> {
+        if self.len == 0 {
+            return AccessRes::DoesntExist;
+        }
+
         let mut dibn: K = K::from(0);
 
         for i in 0..N {
@@ -485,6 +491,9 @@ mod tests {
     #[test]
     fn test_absences() {
         let mut ht = make_ht::<8>();
+
+        assert!(matches!(ht.get(3), AccessRes::DoesntExist));    // Not present
+        assert!(matches!(ht.delete(3), AccessRes::DoesntExist)); // Not present
 
         ht.insert_expect(0, 1);
         ht.insert_expect(1, 1);
