@@ -2,5 +2,9 @@
 name = "robin_hood_ht"
 version = "0.1.0"
 edition = "2024"
-
-[dependencies]
+description = "A Robin Hood open-addressing hash table implementation in Rust"
+authors = ["Theo Lincke <lincketheo@gmail.com"]
+license = "MIT"
+readme = "README.md"
+keywords = ["hashmap", "robin-hood", "data-structures", "hash-table"]
+categories = ["data-structures"]

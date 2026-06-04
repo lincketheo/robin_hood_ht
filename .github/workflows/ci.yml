@@ -147,7 +147,7 @@ jobs:
           TAG="${GITHUB_REF#refs/tags/}"
           ARCHIVE="${BINARY}-${TAG}-${{ matrix.target }}.tar.gz"
           cp target/${{ matrix.target }}/release/${BINARY} .
-          tar czf "${ARCHIVE}" "${BINARY}" LICENSE*
+          tar czf "${ARCHIVE}" "${BINARY}" LICENSE* README*
           echo "ASSET=${ARCHIVE}" >> $GITHUB_ENV
 
       - name: Package (Windows)
@@ -159,7 +159,8 @@ jobs:
           $tag  = $env:GITHUB_REF -replace 'refs/tags/', ''
           $arc  = "$bin-$tag-${{ matrix.target }}.zip"
           Copy-Item "target/${{ matrix.target }}/release/$bin.exe" .
-          Compress-Archive -Path "$bin.exe", "LICENSE*" -DestinationPath $arc
+          $extras = @("$bin.exe") + (Get-ChildItem "LICENSE*","README*").Name
+          Compress-Archive -Path $extras -DestinationPath $arc
           "ASSET=$arc" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload release asset
